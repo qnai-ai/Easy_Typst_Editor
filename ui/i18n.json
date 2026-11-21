@@ -1889,5 +1889,17 @@
   "zh": "已达到 Claude 使用限额，或服务器繁忙。请稍后再试。",
   "ja": "Claude の使用上限に達したか、サーバーが混み合っています。しばらくしてからお試しください。",
   "es": "Has alcanzado el límite de uso de Claude o el servidor está ocupado. Inténtalo más tarde."
+ },
+ "두 쪽 보기": {
+  "en": "Two pages",
+  "zh": "双页",
+  "ja": "見開き",
+  "es": "Dos páginas"
+ },
+ "두 쪽 보기: 펼친 책처럼 두 쪽씩 나란히 봅니다": {
+  "en": "Two pages: view pages side by side like an open book",
+  "zh": "双页：像翻开的书一样并排查看两页",
+  "ja": "見開き：開いた本のように2ページずつ並べて表示します",
+  "es": "Dos páginas: ver las páginas de dos en dos, como un libro abierto"
  }
 }
