@@ -435,17 +435,19 @@ const find = { open: false, q: '', case: false, hits: [], i: -1, rev: -1, fresh:
 
 /* ---------- 서버 통신: 요청은 한 줄로 세워 차례로 보낸다 ---------- */
 const queue = []; let running = false;
+// 쪽을 옮길 때마다 늘린다. 옮기기 전에 보낸 고침의 응답이 늦게 와도 커서 쪽으로 끌고 가지 않게.
+let navStamp = 0;
 const DEL_OPS = new Set(['backspace', 'delete', 'wordBack', 'wordDel']);
 function act(op, extra = {}) {
-  const req = { op, ...extra };
+  const req = { op, ...extra, _nav: navStamp };
   const last = queue[queue.length - 1];
   if (last) {
     if (op === 'compose' && last.op === 'compose') { queue[queue.length - 1] = req; return; }
     if (op === 'click' && req.extend && last.op === 'click' && last.extend && !req.dbl) { queue[queue.length - 1] = req; return; }
-    if (op === 'insert' && last.op === 'insert') { last.text += req.text; return; }
+    if (op === 'insert' && last.op === 'insert') { last.text += req.text; last._nav = navStamp; return; }
     if (op === 'mathSet' && last.op === 'mathSet') { queue[queue.length - 1] = req; return; }
     // 지우기 키를 누르고 있을 때: 조판을 기다리는 동안 쌓인 것은 한 번에 지운다
-    if (DEL_OPS.has(op) && last.op === op) { last.n = Math.min(40, (last.n || 1) + 1); return; }
+    if (DEL_OPS.has(op) && last.op === op) { last.n = Math.min(40, (last.n || 1) + 1); last._nav = navStamp; return; }
   }
   queue.push(req); pump();
 }
@@ -454,7 +456,8 @@ async function pump() {
   while (queue.length) {
     const req = queue.shift();
     try {
-      const r = await fetch('/api/act', { method: 'POST', body: JSON.stringify(req) });
+      const { _nav, ...body } = req;
+      const r = await fetch('/api/act', { method: 'POST', body: JSON.stringify(body) });
       apply(await r.json(), req);
     } catch (e) { setMsg(T('앱 엔진과 연결이 끊겼습니다. 앱을 다시 실행해 주세요.'), 'error'); }
   }
@@ -512,7 +515,8 @@ function apply(v, req) {
   showEbar();
   showMath(v.math, req);
   if (v.elem && !v.msg) setMsg(T('끌거나 방향키로 옮깁니다(Shift: 5pt씩). Delete로 지웁니다. 잘못했으면 Ctrl+Z.') + (v.elem.box ? ' ' + T('가장자리의 손잡이나 칸·줄 사이의 선을 끌면 너비와 높이가 바뀝니다.') : ''));
-  if (v.caret && req.op !== 'click') scrollToCaret();
+  // 사용자가 그 뒤에 쪽을 옮겼으면(쪽 번호·앞뒤 쪽 단추) 커서 쪽으로 되돌리지 않는다
+  if (v.caret && req.op !== 'click' && (req._nav === undefined || req._nav === navStamp)) scrollToCaret();
   if (req.op === 'open') {
     ime.focus();
     const t = v.caret || v.lock || (v.sel && v.sel[0] && { page: v.sel[0][0] });
@@ -1346,7 +1350,7 @@ $('bKeys').addEventListener('click', () => toggleKeys());
 on('bIndent', () => act('indent')); on('bOutdent', () => act('outdent'));
 on('bZoomIn', () => setZoom(zoom * 1.15)); on('bZoomOut', () => setZoom(zoom / 1.15));
 on('bFit', () => { fitMode = true; relayoutKeep(); });
-on('bPrev', () => gotoPage(curPage() - 1)); on('bNext', () => gotoPage(curPage() + 1));
+on('bPrev', () => { navStamp++; gotoPage(curPage() - 1); }); on('bNext', () => { navStamp++; gotoPage(curPage() + 1); });
 on('bElem', () => setPick(!pickMode));
 on('bMath', () => act('mathNew'));
 on('eGrow', () => act('elemGrow')); on('eDel', () => act('elemDelete')); on('eClose', () => act('elemClear'));
@@ -1357,7 +1361,19 @@ on('eRepl', async () => {
   } catch (e) { setMsg(T('고른 그림 파일을 읽지 못했습니다.'), 'error'); }
 });
 on('bDev', () => { const s = $('dev').classList.toggle('show'); $('bDev').classList.toggle('on', s); if (s) loadSource(); if (fitMode) relayoutKeep(); });
-$('pageno').addEventListener('keydown', e => { if (e.key === 'Enter') { gotoPage(parseInt($('pageno').value, 10) - 1); ime.focus(); } });
+// 누르면 숫자 전체를 골라 둔다: 새 번호를 치면 바로 바뀐다(옛 번호 뒤에 붙지 않게)
+$('pageno').addEventListener('focus', () => $('pageno').select());
+$('pageno').addEventListener('mouseup', e => { if ($('pageno').dataset.sel) { e.preventDefault(); delete $('pageno').dataset.sel; } });
+$('pageno').addEventListener('mousedown', () => { if (document.activeElement !== $('pageno')) $('pageno').dataset.sel = '1'; });
+$('pageno').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { $('pageno').blur(); ime.focus(); updatePageNo(); return; }
+  if (e.key !== 'Enter' || e.isComposing) return;
+  e.preventDefault();
+  // 한글 입력 상태에서 넘어온 글자 따위가 섞여도 숫자만 읽는다
+  const n = parseInt($('pageno').value.replace(/[^0-9]/g, ''), 10);
+  if (n > 0) { navStamp++; gotoPage(n - 1); }
+  ime.focus(); updatePageNo();
+});
 function setZoom(z) { fitMode = false; zoom = Math.max(0.3, Math.min(4, z)); relayoutKeep(); }
 function relayoutKeep() {
   if (!view || !view.open) return;
