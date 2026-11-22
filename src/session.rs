@@ -2421,7 +2421,7 @@ impl Session {
     }
 
     pub fn page_svg(&self, i: usize) -> Option<String> {
-        self.doc.pages().get(i).map(|p| typst_svg::svg(p, &Default::default()))
+        self.doc.pages().get(i).map(|p| escape_stray_amp(typst_svg::svg(p, &Default::default())))
     }
 
     pub fn source_view(&self) -> Value {
@@ -2437,9 +2437,43 @@ impl G {
     fn node_start(&self, _text: &str) -> usize { 0 }
 }
 
+/// typst-svg 0.15.1은 링크 주소(`href`)의 `&`를 그대로 써서(`?year=2027&qnum=01`) SVG가 XML로 깨지고 쪽이 하얗게 나온다.
+/// 엔티티(`&amp;`·`&#38;`·`&#x26;`)로 시작하지 않는 `&`만 `&amp;`로 바꾼다.
+fn escape_stray_amp(svg: String) -> String {
+    if !svg.contains('&') { return svg; }
+    let b = svg.as_bytes();
+    let is_entity = |i: usize| -> bool {
+        let rest = &b[i + 1..b.len().min(i + 12)];
+        let Some(end) = rest.iter().position(|&c| c == b';') else { return false };
+        let name = &rest[..end];
+        match name {
+            [b'#', b'x' | b'X', hex @ ..] => !hex.is_empty() && hex.iter().all(u8::is_ascii_hexdigit),
+            [b'#', dec @ ..] => !dec.is_empty() && dec.iter().all(u8::is_ascii_digit),
+            _ => !name.is_empty() && name.iter().all(u8::is_ascii_alphanumeric),
+        }
+    };
+    let mut out = String::with_capacity(svg.len() + 16);
+    let mut last = 0;
+    for (i, _) in svg.match_indices('&') {
+        if !is_entity(i) {
+            out.push_str(&svg[last..=i]);
+            out.push_str("amp;");
+            last = i + 1;
+        }
+    }
+    out.push_str(&svg[last..]);
+    out
+}
+
 #[cfg(test)]
 mod pdf_tests {
     use super::*;
+
+    #[test]
+    fn stray_amp_in_link_is_escaped() {
+        let s = r#"<a href="https://x.kr/a?year=2027&qnum=01" t="&amp;&#38;&#x26;&lt;">"#.to_string();
+        assert_eq!(escape_stray_amp(s), r#"<a href="https://x.kr/a?year=2027&amp;qnum=01" t="&amp;&#38;&#x26;&lt;">"#);
+    }
 
     #[test]
     fn export_example_pdf() {
