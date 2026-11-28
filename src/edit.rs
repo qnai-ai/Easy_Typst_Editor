@@ -1033,8 +1033,15 @@ fn delete_sel_once(w: &mut Work, tidy: bool) -> R<()> {
     collect_del(&root, a, b, &mut out, &mut expect);
     expect.retain(|_, v| *v != 0);
     out.sort_by_key(|r| std::cmp::Reverse(r.start));
+    // `#u[..]` 뒤를 지워 `(`·`[`·`.`·낱말이 바로 붙으면 함수 인자로 읽히므로 `;`를 둔다
+    let glue = expr_ends_at(&root, a).is_some_and(|k| {
+        let c = next_char(&w.text, b);
+        needs_guard(c) || (matches!(k, SyntaxKind::Ident | SyntaxKind::FieldAccess)
+            && c.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '-'))
+    }) && out.iter().all(|r| r.start >= a);
     let mut t = w.text.clone();
     for r in &out { t.replace_range(r.clone(), ""); }
+    if glue { t.insert(a, ';'); }
     let new = tree(&t);
     if bad(&new) || sig_of(&new) != expect {
         return Err("이 선택은 지면에서 한꺼번에 지울 수 없습니다. 더 좁게 선택해 주세요.".into());
@@ -3187,4 +3194,13 @@ mod tests {
     #[test] fn rs_kind() { let t = "#grid(columns: 2)[가] #block[나] #strong[다]"; assert_eq!(resize_kind(t, &call(t, "grid")), Some(("grid".into(), true))); assert_eq!(resize_kind(t, &call(t, "block")), Some(("block".into(), false))); assert_eq!(resize_kind(t, &call(t, "strong")), None); }
     #[test] fn bs_edge_stacked() { let mut x = w("#head(\"가\")\n#fsub[|나]"); backspace(&mut x).unwrap(); assert!(x.edge); assert_eq!(x.text, "#head(\"가\")\n#fsub[나]"); }
     #[test] fn bs_same_line_wraps() { let mut x = w("#lk(\"a\")[가] #pt[|나]"); backspace(&mut x).unwrap(); assert_eq!(show(&x), "#lk(\"a\")[가]|#pt[나]"); }
+    // 「…」 뒤에 괄호가 붙어도 함수 인자로 읽히지 않게 `];`로 닫는다
+    #[test] fn under_before_paren() { let mut x = w("{가나}(다)"); toggle(&mut x, Style::Under, "u").unwrap(); assert_eq!(x.text, "#u[가나];(다)"); }
+    #[test] fn under_before_bracket() { let mut x = w("{가나}[다]"); toggle(&mut x, Style::Under, "u").unwrap(); assert_eq!(x.text, "#u[가나];[다]"); }
+    #[test] fn under_off_drops_semi() { let mut x = w("#u[{가나}];(다)"); toggle(&mut x, Style::Under, "u").unwrap(); assert_eq!(x.text, "가나(다)"); }
+    #[test] fn type_paren_after_func() { let mut x = w("#u[가나]|"); insert(&mut x, "(다)").unwrap(); assert_eq!(x.text, "#u[가나];(다)"); }
+    #[test] fn del_glues_paren() { let mut x = w("#u[가나]{ 라}(다)"); delete_sel(&mut x).unwrap(); assert_eq!(x.text, "#u[가나];(다)"); }
+    #[test] fn bs_glues_paren() { let mut x = w("#u[가나]라|(다)"); backspace(&mut x).unwrap(); assert_eq!(x.text, "#u[가나];(다)"); }
+    #[test] fn dk_glues_paren() { let mut x = w("#u[가나]|라(다)"); delete(&mut x).unwrap(); assert_eq!(x.text, "#u[가나];(다)"); }
+    #[test] fn del_glues_word() { let mut x = w("#u[가나]{라}다"); delete_sel(&mut x).unwrap(); assert_eq!(x.text, "#u[가나]다"); }
 }
