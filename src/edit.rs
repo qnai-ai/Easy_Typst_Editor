@@ -2777,6 +2777,54 @@ pub fn math_insert_opt(w: &mut Work, src: &str, space: bool) -> R<Range<usize>> 
     Ok(r)
 }
 
+// ───────────────────────── 쪽 지우기
+
+fn is_frame(k: SyntaxKind) -> bool {
+    matches!(k, SyntaxKind::Closure | SyntaxKind::SetRule | SyntaxKind::ShowRule | SyntaxKind::LetBinding)
+}
+
+/// 지면에 그대로 찍히는 원고가 아닌 곳: 함수 정의·설정·꾸밈 규칙·이름 짓기.
+/// 이 안에서 온 글자는 쪽을 지울 때 그 쪽의 원고로 보지 않는다(템플릿을 건드리지 않게).
+pub fn frame_ranges(text: &str) -> Vec<Range<usize>> {
+    fn go(n: &LinkedNode, out: &mut Vec<Range<usize>>) {
+        for c in n.children() {
+            if is_frame(c.kind()) { out.push(c.range()); continue; }
+            go(&c, out);
+        }
+    }
+    let node = tree(text);
+    let mut out = vec![];
+    go(&LinkedNode::new(&node), &mut out);
+    out
+}
+
+/// 원고에 적힌 `#pagebreak(..)`들의 자리(`#` 포함), 앞에서부터. 정의·설정 안의 것은 뺀다.
+pub fn pagebreaks(text: &str) -> Vec<Range<usize>> {
+    fn go(n: &LinkedNode, text: &str, out: &mut Vec<Range<usize>>) {
+        for c in n.children() {
+            if is_frame(c.kind()) { continue; }
+            if c.kind() == SyntaxKind::FuncCall && callee_name(&c) == "pagebreak" {
+                let r = c.range();
+                let s = if r.start > 0 && text.as_bytes()[r.start - 1] == b'#' { r.start - 1 } else { r.start };
+                out.push(s..r.end);
+                continue;
+            }
+            go(&c, text, out);
+        }
+    }
+    let node = tree(text);
+    let mut out = vec![];
+    go(&LinkedNode::new(&node), text, &mut out);
+    out
+}
+
+/// 구간 `r`이 든 줄에 다른 글이 없으면 그 줄 전체(줄바꿈 포함)로 넓힌다.
+pub fn whole_line(text: &str, r: Range<usize>) -> Range<usize> {
+    let ls = text[..r.start].rfind('\n').map(|i| i + 1).unwrap_or(0);
+    let le = text[r.end..].find('\n').map(|i| r.end + i + 1).unwrap_or(text.len());
+    if text[ls..r.start].trim().is_empty() && text[r.end..le].trim().is_empty() { ls..le } else { r }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1901,5 +1901,41 @@
   "zh": "双页：像翻开的书一样并排查看两页",
   "ja": "見開き：開いた本のように2ページずつ並べて表示します",
   "es": "Dos páginas: ver las páginas de dos en dos, como un libro abierto"
+ },
+ "{0}쪽 지우기": {
+  "en": "Delete page {0}",
+  "zh": "删除第 {0} 页",
+  "ja": "{0}ページを削除",
+  "es": "Eliminar la página {0}"
+ },
+ "{0}쪽을 지웠습니다. 되돌리려면 Ctrl+Z를 누르세요.": {
+  "en": "Deleted page {0}. Press Ctrl+Z to bring it back.",
+  "zh": "已删除第 {0} 页。按 Ctrl+Z 可恢复。",
+  "ja": "{0}ページを削除しました。元に戻すには Ctrl+Z を押してください。",
+  "es": "Se eliminó la página {0}. Pulsa Ctrl+Z para recuperarla."
+ },
+ "{0}쪽(빈 쪽)을 만든 쪽 나누기를 지웠습니다. 되돌리려면 Ctrl+Z를 누르세요.": {
+  "en": "Removed the page break that made page {0} (a blank page). Press Ctrl+Z to bring it back.",
+  "zh": "已删除造成第 {0} 页(空白页)的分页符。按 Ctrl+Z 可恢复。",
+  "ja": "{0}ページ(空白ページ)を作っていた改ページを削除しました。元に戻すには Ctrl+Z を押してください。",
+  "es": "Se eliminó el salto de página que creaba la página {0} (en blanco). Pulsa Ctrl+Z para recuperarlo."
+ },
+ "이 쪽의 원고 사이에 다른 쪽에 찍힌 글이 섞여 있어 쪽을 지울 수 없습니다.": {
+  "en": "This page can't be deleted: its source is mixed with text printed on other pages.",
+  "zh": "无法删除此页:其源码中夹杂着排在其他页上的文字。",
+  "ja": "このページは削除できません。原稿の中に他のページに組まれた文が混ざっています。",
+  "es": "No se puede eliminar esta página: su código está mezclado con texto que aparece en otras páginas."
+ },
+ "이 쪽에는 지울 수 있는 원고가 없습니다.": {
+  "en": "There's nothing on this page that can be deleted from the source.",
+  "zh": "此页没有可从源码中删除的内容。",
+  "ja": "このページには原稿から削除できるものがありません。",
+  "es": "No hay nada en esta página que se pueda eliminar del código."
+ },
+ "이 빈 쪽을 만든 쪽 나누기를 원고에서 찾지 못했습니다(템플릿이 만든 빈 쪽일 수 있습니다).": {
+  "en": "Couldn't find the page break that made this blank page (the template may have added it).",
+  "zh": "未在源码中找到造成此空白页的分页符(可能是模板生成的空白页)。",
+  "ja": "この空白ページを作った改ページが原稿に見つかりませんでした(テンプレートが作った空白ページかもしれません)。",
+  "es": "No se encontró el salto de página que crea esta página en blanco (puede que lo haya añadido la plantilla)."
  }
 }

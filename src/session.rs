@@ -1,5 +1,6 @@
 //! 편집 세션: 열린 교재 하나의 조판 결과, 커서, 선택, 실행 취소, 저장.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -2122,7 +2123,155 @@ impl Session {
                 None => self.elem_resize(false, req["col"].as_u64().map(|c| c as usize), req["dx"].as_f64().unwrap_or(0.0) as f32, req["all"].as_bool().unwrap_or(false)),
             },
             "elemClear" => { self.elem = None; }
+            "pageDelete" => self.page_delete(req["page"].as_u64().unwrap_or(u64::MAX) as usize),
             _ => {}
+        }
+    }
+
+    // ───────────── 쪽 지우기
+
+    /// 쪽 `page`에만 찍힌 원고 조각들: (글자들, 그림들) 각각 (파일, 시작, 끝), 지면 순서.
+    /// 여러 쪽에 찍힌 글자(머리말·쪽 번호·차례 등)와 템플릿의 정의·설정 안에서 온 것은 뺀다.
+    fn own_spans(&self, page: usize, seen: &HashMap<(FileId, u32, u32), (u32, bool)>,
+                 frames: &mut HashMap<FileId, Vec<std::ops::Range<usize>>>) -> (Vec<(FileId, usize, usize)>, Vec<(FileId, usize, usize)>) {
+        let Some(&(g0, g1)) = self.ix.page_ranges.get(page) else { return (vec![], vec![]) };
+        let mut gl = vec![];
+        for g in &self.ix.glyphs[g0..g1] {
+            let Some(f) = g.file else { continue };
+            if g.e <= g.s || g.kind == K_NONE || seen.get(&(f, g.s, g.e)).is_none_or(|v| v.1) { continue; }
+            gl.push((f, g.s as usize, g.e as usize));
+        }
+        let mut im = vec![];
+        for b in self.page_boxes(page) {
+            if let (true, Some((f, r))) = (b.img, b.shape) { im.push((f, r.start, r.end)); }
+        }
+        let mut keep = |v: &mut Vec<(FileId, usize, usize)>| v.retain(|&(f, s, e)| {
+            if !self.world.in_project(f) { return false; }
+            let fr = frames.entry(f).or_insert_with(|| self.world.text_of(f).map(|t| edit::frame_ranges(&t)).unwrap_or_default());
+            !fr.iter().any(|r| r.start <= s && e <= r.end)
+        });
+        keep(&mut gl);
+        keep(&mut im);
+        (gl, im)
+    }
+
+    /// 지면의 한 쪽을 지운다: 그 쪽에 찍힌 원고 구간을 지운다. 설정·정의·불러오기는 남기고,
+    /// 앞뒤 쪽에 걸친 문단·상자는 이 쪽에 든 부분만 지운다(틀은 남긴다). 빈 쪽이면 그 쪽을 만든 쪽 나누기를 지운다.
+    fn page_delete(&mut self, page: usize) {
+        self.flush_comp();
+        let npages = self.ix.page_ranges.len();
+        if page >= npages { return; }
+        self.math = None; self.elem = None; self.lock = None;
+        // 원고 조각마다 처음 찍힌 쪽과, 여러 쪽에 찍혔는지
+        let mut seen: HashMap<(FileId, u32, u32), (u32, bool)> = HashMap::new();
+        for g in &self.ix.glyphs {
+            let Some(f) = g.file else { continue };
+            if g.e <= g.s || g.kind == K_NONE { continue; }
+            seen.entry((f, g.s, g.e)).and_modify(|v| if v.0 != g.page { v.1 = true; }).or_insert((g.page, false));
+        }
+        let mut frames = HashMap::new();
+        let (gl, im) = self.own_spans(page, &seen, &mut frames);
+        if gl.is_empty() && im.is_empty() { self.blank_page_delete(page, &seen, &mut frames); return; }
+        let (g0, g1) = self.ix.page_ranges[page];
+        // 파일마다 이 쪽에 든 구간
+        let mut by: Vec<(FileId, usize, usize)> = vec![];
+        for &(f, s, e) in gl.iter().chain(&im) {
+            match by.iter_mut().find(|x| x.0 == f) { Some(x) => { x.1 = x.1.min(s); x.2 = x.2.max(e); } None => by.push((f, s, e)) }
+        }
+        let mut plan: Vec<(FileId, String, String, usize)> = vec![];
+        for (f, mut a, mut b) in by {
+            let Some(text) = self.world.text_of(f) else { continue };
+            let fr = frames.get(&f).cloned().unwrap_or_default();
+            let in_fr = |s: usize, e: usize| fr.iter().any(|r| r.start <= s && e <= r.end);
+            // 다른 쪽에만 찍힌 글자로 경계를 잡는다: 그 앞(prev)·뒤(next)를 넘지 않는다
+            let (mut prev, mut next, mut mixed) = (0usize, text.len(), false);
+            for (&(gf, s, e), &(pg, multi)) in &seen {
+                if gf != f || multi || pg as usize == page { continue; }
+                let (s, e) = (s as usize, e as usize);
+                if in_fr(s, e) { continue; }
+                if e <= a { prev = prev.max(e); } else if s >= b { next = next.min(s); } else { mixed = true; }
+            }
+            if mixed {
+                self.msg = Some(("이 쪽의 원고 사이에 다른 쪽에 찍힌 글이 섞여 있어 쪽을 지울 수 없습니다.".into(), "warn"));
+                return;
+            }
+            // 다른 쪽에도 되풀이되는 글자(차례에 함께 찍힌 제목 등)도 이 쪽의 경계 안이면 함께 지운다
+            for g in &self.ix.glyphs[g0..g1] {
+                if g.file != Some(f) || g.e <= g.s { continue; }
+                let (s, e) = (g.s as usize, g.e as usize);
+                if in_fr(s, e) { continue; }
+                if s >= prev && s < a { a = s; }
+                if e <= next && e > b { b = e; }
+            }
+            // 줄 단위로 넓힌다(다른 쪽의 글이 같은 줄에 없을 때)
+            let ls = text[..a].rfind('\n').map(|i| i + 1).unwrap_or(0);
+            if ls >= prev { a = ls; }
+            let le = text[b..].find('\n').map(|i| b + i + 1).unwrap_or(text.len());
+            if le <= next { b = le; }
+            // 이 쪽을 끝맺는 쪽 나누기도 지운다. 마지막 쪽이면 이 쪽을 연 쪽 나누기를 지운다.
+            let pbs = edit::pagebreaks(&text);
+            if let Some(pb) = pbs.iter().find(|r| r.start >= b && r.end <= next && text[b..r.start].trim().is_empty()) {
+                b = edit::whole_line(&text, pb.clone()).end.min(next).max(pb.end);
+            } else if page + 1 == npages {
+                if let Some(pb) = pbs.iter().rev().find(|r| r.end <= a && r.start >= prev && text[r.end..a].trim().is_empty()) {
+                    a = edit::whole_line(&text, pb.clone()).start.max(prev).min(pb.start);
+                }
+            }
+            let mut w = Work::new(text.clone(), b, a);
+            if let Err(e) = edit::delete_sel(&mut w) { self.msg = Some((e, "warn")); return; }
+            if w.text != text { plan.push((f, text, w.text, w.caret)); }
+        }
+        if plan.is_empty() { self.msg = Some(("이 쪽에는 지울 수 있는 원고가 없습니다.".into(), "info")); return; }
+        let caret_before = self.caret.map(|c| c.pos);
+        for p in &plan { self.set_text(p.0, &p.2); }
+        if let Err(e) = self.compile() {
+            for p in &plan { self.set_text(p.0, &p.1); }
+            self.msg = Some((format!("이 수정은 조판 오류가 나서 적용하지 않았습니다. ({e})"), "error"));
+            return;
+        }
+        let at = Pos { file: plan[0].0, off: plan[0].3 };
+        for (i, (f, before, after, _)) in plan.into_iter().enumerate() {
+            let st = Step { file: f, before, after, caret_before, caret_after: Some(at), kind: if i == 0 { 0 } else { LINKED }, time: Instant::now() };
+            if i == 0 { self.push_undo(st); } else { self.undo.push(st); }
+        }
+        self.caret = Some(self.locate(at, false, None));
+        self.anchor = None;
+        self.msg = Some((crate::lang::f("{0}쪽을 지웠습니다. 되돌리려면 Ctrl+Z를 누르세요.", &[&(page + 1)]), "info"));
+    }
+
+    /// 지울 원고가 없는 빈 쪽: 앞뒤 쪽의 원고 사이에 적힌 쪽 나누기를 하나 지운다.
+    fn blank_page_delete(&mut self, page: usize, seen: &HashMap<(FileId, u32, u32), (u32, bool)>,
+                         frames: &mut HashMap<FileId, Vec<std::ops::Range<usize>>>) {
+        let mut before: Option<(FileId, usize)> = None;
+        for p in (0..page).rev() {
+            if let Some(&(f, _, e)) = self.own_spans(p, seen, frames).0.last() { before = Some((f, e)); break; }
+        }
+        let mut after: Option<(FileId, usize)> = None;
+        for p in page + 1..self.ix.page_ranges.len() {
+            if let Some(&(f, s, _)) = self.own_spans(p, seen, frames).0.first() { after = Some((f, s)); break; }
+        }
+        let found = match (before, after) {
+            (Some((f, e)), Some((g, s))) if f == g && e <= s => Some((f, e, s)),
+            (Some((f, e)), None) => self.world.text_of(f).map(|t| (f, e, t.len())),
+            (None, Some((g, s))) => Some((g, 0, s)),
+            _ => None,
+        };
+        let hit = found.and_then(|(f, a, b)| {
+            let text = self.world.text_of(f)?;
+            let pb = edit::pagebreaks(&text).into_iter().find(|r| r.start >= a && r.end <= b)?;
+            Some((f, text, pb))
+        });
+        let Some((f, text, pb)) = hit else {
+            self.msg = Some(("이 빈 쪽을 만든 쪽 나누기를 원고에서 찾지 못했습니다(템플릿이 만든 빈 쪽일 수 있습니다).".into(), "warn"));
+            return;
+        };
+        let r = edit::whole_line(&text, pb);
+        let mut t = text.clone();
+        t.replace_range(r.clone(), "");
+        if self.apply_file(f, t) {
+            self.caret = Some(self.locate(Pos { file: f, off: r.start }, false, None));
+            self.anchor = None;
+            self.msg = Some((crate::lang::f("{0}쪽(빈 쪽)을 만든 쪽 나누기를 지웠습니다. 되돌리려면 Ctrl+Z를 누르세요.", &[&(page + 1)]), "info"));
         }
     }
 
