@@ -2203,11 +2203,14 @@ impl Session {
                 if s >= prev && s < a { a = s; }
                 if e <= next && e > b { b = e; }
             }
+            // 이 쪽 안에 다 드는 덩어리(함수 부름·글 상자 등)에 일부만 걸쳤으면 통째로
+            (a, b) = edit::widen_to_nodes(&text, a, b, prev, next);
             // 줄 단위로 넓힌다(다른 쪽의 글이 같은 줄에 없을 때)
             let ls = text[..a].rfind('\n').map(|i| i + 1).unwrap_or(0);
             if ls >= prev { a = ls; }
             let le = text[b..].find('\n').map(|i| b + i + 1).unwrap_or(text.len());
             if le <= next { b = le; }
+            (a, b) = edit::widen_to_nodes(&text, a, b, prev, next);
             // 이 쪽을 끝맺는 쪽 나누기도 지운다. 마지막 쪽이면 이 쪽을 연 쪽 나누기를 지운다.
             let pbs = edit::pagebreaks(&text);
             if let Some(pb) = pbs.iter().find(|r| r.start >= b && r.end <= next && text[b..r.start].trim().is_empty()) {

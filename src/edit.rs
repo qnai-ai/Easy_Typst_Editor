@@ -2818,6 +2818,35 @@ pub fn pagebreaks(text: &str) -> Vec<Range<usize>> {
     out
 }
 
+/// 구간 [a, b)에 일부만 걸친 문법 덩어리(함수 부름·글 상자·꾸밈·제목 등)가 [lo, hi) 안에 다 들면
+/// 그 덩어리를 통째로 넣도록 넓힌다(`#`도 함께). 쪽 하나가 `#spread(..)[..][..]` 같은 부름 하나일 때 쓴다.
+pub fn widen_to_nodes(text: &str, mut a: usize, mut b: usize, lo: usize, hi: usize) -> (usize, usize) {
+    fn once(n: &LinkedNode, a: usize, b: usize, lo: usize, hi: usize) -> (usize, usize) {
+        let (mut a2, mut b2) = (a, b);
+        for c in n.children() {
+            let r = c.range();
+            if r.end <= a || r.start >= b || (a <= r.start && r.end <= b) { continue; }
+            let loose = matches!(c.kind(), SyntaxKind::Markup | SyntaxKind::Text | SyntaxKind::Space | SyntaxKind::Parbreak);
+            if !loose && lo <= r.start && r.end <= hi {
+                a2 = a2.min(r.start); b2 = b2.max(r.end);
+            } else {
+                let (x, y) = once(&c, a, b, lo, hi);
+                a2 = a2.min(x); b2 = b2.max(y);
+            }
+        }
+        (a2, b2)
+    }
+    let node = tree(text);
+    let root = LinkedNode::new(&node);
+    for _ in 0..16 {
+        let (mut na, nb) = once(&root, a, b, lo, hi);
+        if na > lo && text.as_bytes()[na - 1] == b'#' { na -= 1; }
+        if (na, nb) == (a, b) { break; }
+        a = na; b = nb;
+    }
+    (a, b)
+}
+
 /// 구간 `r`이 든 줄에 다른 글이 없으면 그 줄 전체(줄바꿈 포함)로 넓힌다.
 pub fn whole_line(text: &str, r: Range<usize>) -> Range<usize> {
     let ls = text[..r.start].rfind('\n').map(|i| i + 1).unwrap_or(0);
