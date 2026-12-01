@@ -186,6 +186,7 @@ body.pick .page{cursor:crosshair}
 #cmenu button{display:flex;justify-content:space-between;gap:22px;width:100%;padding:6px 10px;border:0;border-radius:5px;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
 #cmenu button:hover:not(:disabled){background:var(--acc-soft)}
 #cmenu button:disabled{opacity:.4;cursor:default}
+#cmenu button.warn{color:#b42318;font-weight:600}
 #cmenu button span{color:var(--muted);font-size:11px}
 #cmenu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 /* 단축키 표 */
@@ -705,11 +706,15 @@ pagesBox.addEventListener('mousedown', e => {
   dragging = e.detail === 1;
   act('click', { ...p, extend: e.shiftKey, dbl: e.detail === 2, tpl: e.detail >= 3 });
 });
-pagesBox.addEventListener('contextmenu', e => {
+pagesBox.addEventListener('contextmenu', async e => {
   e.preventDefault();
   const p = pagePoint(e); ime.focus();
-  // 선택해 둔 글이 없으면 누른 자리에 커서를 놓는다
-  if (p && !(view && view.sel && view.sel.length) && !(view && view.elem)) act('click', { ...p, extend: false, dbl: false });
+  // 선택해 둔 글이 없으면 누른 자리에 커서를 놓는다(그림 위면 그 그림을 고른다).
+  // 메뉴는 그 결과가 온 뒤에 그린다: 고른 요소가 있으면 '고른 요소 지우기'가 나오게.
+  if (p && !(view && view.sel && view.sel.length) && !(view && view.elem)) {
+    act('click', { ...p, extend: false, dbl: false });
+    while (running || queue.length) await new Promise(r => setTimeout(r, 20));
+  }
   showMenu(e.clientX, e.clientY, p ? p.page : null);
 });
 document.addEventListener('contextmenu', e => { if (!e.target.closest('input,#devsrc,#keys,#problems')) e.preventDefault(); });
@@ -1113,8 +1118,12 @@ function showMenu(x, y, page = null) {
     null,
     ['요소 고르기', 'Alt+' + T('누르기'), open, () => setPick(true)],
   ];
+  // 고른 요소(그림·상자 등)가 있으면 그것만 지우는 항목을 맨 위에
+  if (open && view.elem) items.unshift(['고른 요소 지우기', 'Delete', true, () => act('elemDelete')], null);
   // 누른 쪽을 통째로 지우기
-  if (open && page !== null) items.push(null, [T('{0}쪽 지우기', page + 1), '', true, () => act('pageDelete', { page })]);
+  // 쪽 전체를 지우는 것은 한 번 더 눌러야 한다(요소만 지우려다 쪽을 통째로 지우지 않게)
+  if (open && page !== null) items.push(null, [T('{0}쪽 전체 지우기', page + 1), '', true, () => act('pageDelete', { page }),
+    T('한 번 더 누르면 {0}쪽 전체를 지웁니다', page + 1)]);
   // 표 안에서: 줄·칸 넣기와 지우기
   if (open && view.cell && view.caret) {
     const c = view.cell, op = kind => () => act('tableOp', { kind });
@@ -1130,7 +1139,11 @@ function showMenu(x, y, page = null) {
     const b = document.createElement('button');
     b.disabled = !it[2];
     b.innerHTML = `${esc(T(it[0]))}<span>${esc(K(it[1]))}</span>`;
-    b.addEventListener('click', () => { hideMenu(); if (it[0] !== '찾기·바꾸기') ime.focus(); it[3](); });
+    b.addEventListener('click', () => {
+      // 확인이 필요한 항목: 처음 누르면 문구만 바꾸고 메뉴를 닫지 않는다
+      if (it[4] && !b.dataset.armed) { b.dataset.armed = '1'; b.classList.add('warn'); b.innerHTML = `${esc(it[4])}<span></span>`; return; }
+      hideMenu(); if (it[0] !== '찾기·바꾸기') ime.focus(); it[3]();
+    });
     m.append(b);
   }
   m.style.display = 'block';

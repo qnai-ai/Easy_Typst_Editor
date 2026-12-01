@@ -58,7 +58,7 @@ macOS and Linux support is new — if something behaves differently there, pleas
 - **Images.** Click an image to pick it, drag to resize (the aspect ratio is kept), or replace the file: the new file is copied
   next to the old one and the path in the source is rewritten.
 - **Table rows and columns.** Right-click in a table to insert or delete a row or a column. Empty cells can be clicked and typed into.
-- **Delete a page.** Right-click a page → *Delete page N*. The source printed on that page is removed, with the `#pagebreak()` that ends it;
+- **Delete a page.** Right-click a page → *Delete all of page N*, then click it once more to confirm. The source printed on that page is removed, with the `#pagebreak()` that ends it;
   `#set`, `#let`, `#include`, the template and anything printed on several pages (headers, page numbers, the outline) stay.
   A paragraph or box shared with the next or previous page loses only the part on this page (a box keeps its frame).
   On a blank page only the page break that made it is removed. One Ctrl+Z brings it all back.
@@ -152,7 +152,7 @@ F1 shows the keys for the system you are on.
 | Drag a handle (click into a box or table to see them) | Width and height of a box · width of a column · height of a row. Shift: every use of the template |
 | Click an image | Pick it: resize with the handles, or replace the file |
 | Right-click in a table | Insert or delete a row or a column |
-| Right-click a page | Delete page N (Ctrl+Z brings it back) |
+| Right-click a page | Delete all of page N (click twice; Ctrl+Z brings it back) · delete the picked element |
 | Click an equation · Ctrl+M | Edit that equation · insert a new one (Enter: done, Esc: discard) |
 | Ctrl+V · Ctrl+Shift+V | Paste (LaTeX math becomes Typst math) · paste unchanged |
 | Ctrl+wheel · Ctrl+Plus · Ctrl+Minus · Ctrl+0 | Zoom in/out · fit width |

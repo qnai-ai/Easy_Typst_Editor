@@ -1902,12 +1902,6 @@
   "ja": "見開き：開いた本のように2ページずつ並べて表示します",
   "es": "Dos páginas: ver las páginas de dos en dos, como un libro abierto"
  },
- "{0}쪽 지우기": {
-  "en": "Delete page {0}",
-  "zh": "删除第 {0} 页",
-  "ja": "{0}ページを削除",
-  "es": "Eliminar la página {0}"
- },
  "{0}쪽을 지웠습니다. 되돌리려면 Ctrl+Z를 누르세요.": {
   "en": "Deleted page {0}. Press Ctrl+Z to bring it back.",
   "zh": "已删除第 {0} 页。按 Ctrl+Z 可恢复。",
@@ -1937,5 +1931,23 @@
   "zh": "未在源码中找到造成此空白页的分页符(可能是模板生成的空白页)。",
   "ja": "この空白ページを作った改ページが原稿に見つかりませんでした(テンプレートが作った空白ページかもしれません)。",
   "es": "No se encontró el salto de página que crea esta página en blanco (puede que lo haya añadido la plantilla)."
+ },
+ "{0}쪽 전체 지우기": {
+  "en": "Delete all of page {0}",
+  "zh": "删除整个第 {0} 页",
+  "ja": "{0}ページ全体を削除",
+  "es": "Eliminar toda la página {0}"
+ },
+ "한 번 더 누르면 {0}쪽 전체를 지웁니다": {
+  "en": "Click again to delete all of page {0}",
+  "zh": "再点一次将删除整个第 {0} 页",
+  "ja": "もう一度押すと{0}ページ全体を削除します",
+  "es": "Vuelve a pulsar para eliminar toda la página {0}"
+ },
+ "고른 요소 지우기": {
+  "en": "Delete selected element",
+  "zh": "删除所选元素",
+  "ja": "選択した要素を削除",
+  "es": "Eliminar el elemento seleccionado"
  }
 }
