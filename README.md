@@ -239,6 +239,7 @@ On macOS use ⌘ for Ctrl and ⌥ for Alt. Press F1 in the app for the full list
 | Click an equation · Ctrl+M | Edit equation · insert equation |
 | Ctrl+V · Ctrl+Shift+V | Paste (LaTeX → Typst) · paste as plain text |
 | Right-click in a table | Insert / delete rows and columns |
+| Right-click a page | Delete that page (Ctrl+Z brings it back) |
 | Alt+click | Pick a whole element (move · delete) |
 
 </details>
